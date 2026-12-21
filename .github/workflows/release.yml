@@ -1,0 +1,51 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: true
+
+      - name: Verify Version constant matches tag
+        run: |
+          EXPECTED="${GITHUB_REF_NAME#v}"
+          if ! tr -d '\r' < core_config.go | grep -Eq "^const Version = \"${EXPECTED}\"$"; then
+            echo "::error::core_config.go Version does not match tag ${GITHUB_REF_NAME}"
+            grep -n "const Version" core_config.go || true
+            exit 1
+          fi
+
+      - name: Vet and Test
+        run: |
+          go vet ./...
+          go test -race -count=1 -timeout=60s ./...
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          FLAGS=(--title "${GITHUB_REF_NAME}" --generate-notes)
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
+            FLAGS+=(--prerelease)
+          fi
+          gh release create "${GITHUB_REF_NAME}" "${FLAGS[@]}"
+
+      - name: Warm Go module proxy
+        run: |
+          curl -fsS --retry 3 --retry-delay 5 \
+            "https://proxy.golang.org/github.com/avr-main/mfnav-go/@v/${GITHUB_REF_NAME}.info"
