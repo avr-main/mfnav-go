@@ -1,0 +1,186 @@
+version: "3"
+
+vars:
+  MODULE: "github.com/avr-main/mfnav-go"
+  COVER_FILE: "coverage.out"
+  STATICCHECK: "honnef.co/go/tools/cmd/staticcheck@latest"
+  PKGSITE: "golang.org/x/pkgsite/cmd/pkgsite@latest"
+
+tasks:
+  default:
+    silent: true
+    cmds:
+      - task --list
+
+  # ============================================================================
+  # Code Quality & Testing
+  # ============================================================================
+
+  fmt:
+    desc: Formats all Go source files with gofmt -s
+    cmds:
+      - gofmt -s -w .
+
+  fmt:check:
+    desc: Verifies all Go source files are gofmt-clean
+    cmds:
+      - |
+        UNFMT="$(gofmt -l .)"
+        if [ -n "$UNFMT" ]; then
+          echo "Unformatted files:"
+          echo "$UNFMT"
+          exit 1
+        fi
+
+  tidy:
+    desc: Runs go mod tidy and verifies zero third-party dependencies (no go.sum)
+    cmds:
+      - go mod tidy
+      - |
+        if [ -f go.sum ]; then
+          echo "ERROR: go.sum exists. This SDK must remain zero-dependency."
+          exit 1
+        fi
+
+  vet:
+    desc: Runs go vet across all packages
+    cmds:
+      - go vet ./...
+
+  lint:
+    desc: Runs staticcheck across all packages
+    cmds:
+      - go run {{.STATICCHECK}} ./...
+
+  test:
+    desc: Runs unit tests with the race detector enabled
+    cmds:
+      - go test -race -count=1 ./...
+
+  cover:
+    desc: Runs race-enabled tests and prints per-function coverage
+    cmds:
+      - go test -race -count=1 -coverprofile={{.COVER_FILE}} ./...
+      - go tool cover -func={{.COVER_FILE}}
+
+  cover:html:
+    desc: Generates coverage report and opens it in the browser
+    deps:
+      - cover
+    cmds:
+      - go tool cover -html={{.COVER_FILE}}
+
+  check:
+    desc: Runs full local CI suite (fmt, tidy, vet, lint, race tests)
+    cmds:
+      - task: fmt:check
+      - task: tidy
+      - task: vet
+      - task: lint
+      - task: test
+
+  # ============================================================================
+  # Documentation
+  # ============================================================================
+
+  docs:
+    desc: Previews package documentation locally with pkgsite
+    cmds:
+      - go run {{.PKGSITE}} -open .
+
+  # ============================================================================
+  # Git & AI-Assisted PR Workflow
+  # ============================================================================
+
+  commit:
+    desc: Branches off base, generates AI title/desc, opens PR, waits for CI, and merges
+    summary: |
+      Moves current working changes into a new branch, calls the Gemini API to
+      generate a branch name, Conventional Commit title, and PR description,
+      runs local Go checks, opens a PR with GitHub CLI, waits for CI checks,
+      squash-merges, and syncs the base branch locally.
+
+      Optional flags:
+        task commit YES=true
+        task commit WEB=true
+        task commit MERGE=false
+        task commit SKIP_CHECKS=true
+        task commit BASE=feat/v0.2.0
+        task commit MODEL=gemini-helium
+    cmds:
+      - cmd: >-
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/commit.ps1
+          {{if eq .YES "true"}}-Yes{{end}}
+          {{if eq .WEB "true"}}-OpenBrowser{{end}}
+          {{if eq .MERGE "false"}}-NoMerge{{end}}
+          {{if eq .SKIP_CHECKS "true"}}-SkipChecks{{end}}
+          {{if .BASE}}-Base "{{.BASE}}"{{end}}
+          {{if .MODEL}}-Model "{{.MODEL}}"{{end}}
+        platforms: [windows]
+      - cmd: >-
+          pwsh -NoProfile -File scripts/commit.ps1
+          {{if eq .YES "true"}}-Yes{{end}}
+          {{if eq .WEB "true"}}-OpenBrowser{{end}}
+          {{if eq .MERGE "false"}}-NoMerge{{end}}
+          {{if eq .SKIP_CHECKS "true"}}-SkipChecks{{end}}
+          {{if .BASE}}-Base "{{.BASE}}"{{end}}
+          {{if .MODEL}}-Model "{{.MODEL}}"{{end}}
+        platforms: [darwin, linux]
+
+  # ============================================================================
+  # Releases
+  # ============================================================================
+
+  release:
+    desc: Auto-bumps or sets Version, runs checks, merges to main, and pushes a SemVer tag
+    summary: |
+      Computes the next SemVer version (default: patch bump) or uses an explicit
+      VERSION, validates monotonicity and Go v2+ module path rules, updates
+      core_config.go, runs full local checks, lands the bump on main, and pushes
+      an annotated Git tag to start .github/workflows/release.yml.
+
+      Usage:
+        task release
+        task release BUMP=minor
+        task release VERSION=v0.2.0
+        task release VERSION=v0.2.0-rc.1
+        task release DRY_RUN=true
+        task release YES=true
+        task release DIRECT=true
+        task release FORCE=true
+    cmds:
+      - cmd: >-
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1
+          {{if .VERSION}}-Version "{{.VERSION}}"{{end}}
+          {{if .BUMP}}-Bump "{{.BUMP}}"{{end}}
+          {{if eq .YES "true"}}-Yes{{end}}
+          {{if eq .DRY_RUN "true"}}-DryRun{{end}}
+          {{if eq .DIRECT "true"}}-Direct{{end}}
+          {{if eq .FORCE "true"}}-Force{{end}}
+        platforms: [windows]
+      - cmd: >-
+          pwsh -NoProfile -File scripts/release.ps1
+          {{if .VERSION}}-Version "{{.VERSION}}"{{end}}
+          {{if .BUMP}}-Bump "{{.BUMP}}"{{end}}
+          {{if eq .YES "true"}}-Yes{{end}}
+          {{if eq .DRY_RUN "true"}}-DryRun{{end}}
+          {{if eq .DIRECT "true"}}-Direct{{end}}
+          {{if eq .FORCE "true"}}-Force{{end}}
+        platforms: [darwin, linux]
+
+  proxy:check:
+    desc: Verifies a released tag is indexed on proxy.golang.org
+    preconditions:
+      - sh: 'test -n "{{.VERSION}}"'
+        msg: "VERSION is required. Example: task proxy:check VERSION=v0.1.0"
+    cmds:
+      - curl -fsSL "https://proxy.golang.org/{{.MODULE}}/@v/{{.VERSION}}.info"
+
+  # ============================================================================
+  # Maintenance
+  # ============================================================================
+
+  clean:
+    desc: Removes local coverage profiles and Task cache
+    cmds:
+      - rm -rf {{.COVER_FILE}} .task
