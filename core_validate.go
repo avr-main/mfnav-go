@@ -9,9 +9,11 @@ import (
 	"unicode/utf8"
 )
 
-// // Allowed path values for fund plan and option endpoints.
-// var (
-// )
+// Allowed path values for fund plan and option endpoints.
+var (
+	allowedPlans   = []string{"direct", "regular"}
+	allowedOptions = []string{"growth", "idcw"}
+)
 
 // validatePage verifies that page is between minPage and maxPage inclusive.
 // If page is out of range, validatePage returns an error that wraps [ErrInvalidArgument].
