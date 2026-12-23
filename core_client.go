@@ -21,11 +21,14 @@ type Client struct {
 	backoffMax       time.Duration
 	maxResponseBytes int64
 
-	// SEBI category endpoints
+	// Categories groups SEBI category endpoints.
 	Categories *CategoriesService
 
-	// latest NAV date and daily snapshot endpoints
+	// Dates groups latest NAV date and daily snapshot endpoints.
 	Dates *DatesService
+
+	// Funds groups mutual fund search, detail and plan-listing endpoints.
+	Funds *FundsService
 }
 
 // NewClient constructs a validated [*Client] with optional [Option] overrides.
@@ -80,6 +83,7 @@ func newClientFromConfig(cfg ClientConfig) *Client {
 	}
 	nc.Categories = &CategoriesService{client: nc}
 	nc.Dates = &DatesService{client: nc}
+	nc.Funds = &FundsService{client: nc}
 	return nc
 }
 
