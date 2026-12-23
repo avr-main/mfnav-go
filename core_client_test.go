@@ -108,6 +108,7 @@ func TestNewClient_Defaults(t *testing.T) {
 	if c.maxResponseBytes != int64(defaultResponseSizeMB)*bytesPerMiB {
 		t.Errorf("Client.maxResponseBytes = %d, want %d", c.maxResponseBytes, int64(defaultResponseSizeMB)*bytesPerMiB)
 	}
+	assertServicesWired(t, c)
 }
 
 func TestNewClient_OptionOrderAndHTTPClientCopy(t *testing.T) {
@@ -485,6 +486,7 @@ func TestNewClientWithConfig(t *testing.T) {
 		if c.maxResponseBytes != 0 {
 			t.Errorf("Client.maxResponseBytes = %d, want 0 (unlimited)", c.maxResponseBytes)
 		}
+		assertServicesWired(t, c)
 	})
 
 	t.Run("custom_http_client_ignores_config_timeout", func(t *testing.T) {
@@ -505,4 +507,21 @@ func TestNewClientWithConfig(t *testing.T) {
 			t.Errorf("Client.httpClient.Timeout = %s, want 7s", c.httpClient.Timeout)
 		}
 	})
+}
+
+func assertServicesWired(t *testing.T, c *Client) {
+	t.Helper()
+
+	if c.Categories == nil || c.Categories.client != c {
+		t.Errorf("Client.Categories = %#v, want non-nil wired to client", c.Categories)
+	}
+	if c.Dates == nil || c.Dates.client != c {
+		t.Errorf("Client.Dates = %#v, want non-nil wired to client", c.Dates)
+	}
+	if c.Funds == nil || c.Funds.client != c {
+		t.Errorf("Client.Funds = %#v, want non-nil wired to client", c.Funds)
+	}
+	if c.NAV == nil || c.NAV.client != c {
+		t.Errorf("Client.NAV = %#v, want non-nil wired to client", c.NAV)
+	}
 }
