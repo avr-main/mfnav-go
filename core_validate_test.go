@@ -62,35 +62,6 @@ func TestValidatePageAndLimit(t *testing.T) {
 	})
 }
 
-func TestValidateSchemeCode(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name    string
-		code    int
-		wantErr bool
-	}{
-		{name: "valid", code: 100641},
-		{name: "min_positive", code: 1},
-		{name: "zero", code: 0, wantErr: true},
-		{name: "negative", code: -100, wantErr: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			err := validateSchemeCode(tc.code, "funds.by_code")
-			if tc.wantErr {
-				if !errors.Is(err, ErrInvalidArgument) {
-					t.Fatalf("validateSchemeCode(%d) err = %v, want ErrInvalidArgument", tc.code, err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("validateSchemeCode(%d) unexpected error: %v", tc.code, err)
-			}
-		})
-	}
-}
-
 func TestValidateQuery(t *testing.T) {
 	t.Parallel()
 
@@ -194,7 +165,7 @@ func TestValidatePathSegment(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := validatePathSegment(tc.in, "funds.by_isin", "isin_code")
+			got, err := validatePathSegment(tc.in, "funds.get", "id")
 			if tc.wantErr {
 				if !errors.Is(err, ErrInvalidArgument) {
 					t.Fatalf("validatePathSegment(%q) err = %v, want ErrInvalidArgument", tc.in, err)
@@ -206,6 +177,60 @@ func TestValidatePathSegment(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Errorf("validatePathSegment(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestValidateIDSegment(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		in      string
+		want    string
+		wantErr bool
+	}{
+		{name: "positive_scheme_code", in: "100641", want: "100641"},
+		{name: "min_positive", in: "1", want: "1"},
+		{name: "trimmed_positive", in: "  28  ", want: "28"},
+		{name: "plus_positive", in: "+28", want: "+28"},
+		{name: "positive_overflow", in: "99999999999999999999999999999", want: "99999999999999999999999999999"},
+		{name: "isin", in: "INF200K01LJ4", want: "INF200K01LJ4"},
+		{name: "trimmed_isin", in: "  INF200K01LJ4  ", want: "INF200K01LJ4"},
+		{name: "slug", in: "debt-scheme-10-year-constant-maturity-gilt-fund", want: "debt-scheme-10-year-constant-maturity-gilt-fund"},
+		{name: "slug_with_leading_digits", in: "10-year-gilt", want: "10-year-gilt"},
+		{name: "escapes_space", in: "debt fund", want: "debt%20fund"},
+		{name: "escapes_slash", in: "A/B", want: "A%2FB"},
+		{name: "empty", in: "", wantErr: true},
+		{name: "spaces_only", in: "   ", wantErr: true},
+		{name: "single_dot", in: ".", wantErr: true},
+		{name: "double_dot", in: "..", wantErr: true},
+		{name: "zero", in: "0", wantErr: true},
+		{name: "zero_trimmed", in: "  0  ", wantErr: true},
+		{name: "multi_zero", in: "000", wantErr: true},
+		{name: "negative_zero", in: "-0", wantErr: true},
+		{name: "positive_zero", in: "+0", wantErr: true},
+		{name: "negative_one", in: "-1", wantErr: true},
+		{name: "negative_trimmed", in: "  -100  ", wantErr: true},
+		{name: "negative_overflow", in: "-99999999999999999999999999999", wantErr: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := validateIDSegment(tc.in, "categories.funds", "id_or_slug")
+			if tc.wantErr {
+				if !errors.Is(err, ErrInvalidArgument) {
+					t.Fatalf("validateIDSegment(%q) err = %v, want ErrInvalidArgument", tc.in, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("validateIDSegment(%q) unexpected error: %v", tc.in, err)
+			}
+			if got != tc.want {
+				t.Errorf("validateIDSegment(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
 	}
@@ -233,7 +258,7 @@ func TestValidateAllowed(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := validateAllowed(tc.in, tc.allowed, "funds.by_plan", "plan")
+			got, err := validateAllowed(tc.in, tc.allowed, "funds.plan", "plan")
 			if tc.wantErr {
 				if !errors.Is(err, ErrInvalidArgument) {
 					t.Fatalf("validateAllowed(%q) err = %v, want ErrInvalidArgument", tc.in, err)
@@ -273,7 +298,7 @@ func TestValidateDate(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := validateDate(tc.in, "dates.by_date", "nav_date")
+			got, err := validateDate(tc.in, "dates.navs", "nav_date")
 			if tc.wantErr {
 				if !errors.Is(err, ErrInvalidArgument) {
 					t.Fatalf("validateDate(%q) err = %v, want ErrInvalidArgument", tc.in, err)
@@ -316,7 +341,7 @@ func TestValidateDateRange(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			gotStart, gotEnd, err := validateDateRange(tc.start, tc.startSet, tc.end, tc.endSet, "nav.by_code")
+			gotStart, gotEnd, err := validateDateRange(tc.start, tc.startSet, tc.end, tc.endSet, "nav.get")
 			if tc.wantErr {
 				if !errors.Is(err, ErrInvalidArgument) {
 					t.Fatalf("validateDateRange(%q, %t, %q, %t) err = %v, want ErrInvalidArgument", tc.start, tc.startSet, tc.end, tc.endSet, err)
