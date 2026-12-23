@@ -1,9 +1,11 @@
 package mfnav
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -29,15 +31,6 @@ func validatePage(page int, endpoint string) error {
 func validateLimit(value, minVal, maxVal int, endpoint, field string) error {
 	if value < minVal || value > maxVal {
 		return fmt.Errorf("%w: %s %s must be between %d and %d (got %d)", ErrInvalidArgument, endpoint, field, minVal, maxVal, value)
-	}
-	return nil
-}
-
-// validateSchemeCode verifies that schemeCode is a positive AMFI scheme code.
-// If schemeCode is zero or negative, validateSchemeCode returns an error that wraps [ErrInvalidArgument].
-func validateSchemeCode(schemeCode int, endpoint string) error {
-	if schemeCode <= 0 {
-		return fmt.Errorf("%w: %s scheme_code must be positive (got %d)", ErrInvalidArgument, endpoint, schemeCode)
 	}
 	return nil
 }
@@ -80,6 +73,21 @@ func validatePathSegment(value, endpoint, field string) (string, error) {
 		return "", fmt.Errorf("%w: %s %s must not be a relative path segment (got %q)", ErrInvalidArgument, endpoint, field, value)
 	}
 	return url.PathEscape(trimmed), nil
+}
+
+// validateIDSegment validates and path-escapes value for a single identifier path segment.
+// If value is empty, ".", ".." or a non-positive integer, validateIDSegment returns an error that wraps [ErrInvalidArgument].
+func validateIDSegment(value, endpoint, field string) (string, error) {
+	escaped, err := validatePathSegment(value, endpoint, field)
+	if err != nil {
+		return "", err
+	}
+	trimmed := strings.TrimSpace(value)
+	// ParseInt returns ErrRange with MinInt64 on negative overflow, so n <= 0 catches negative overflows too.
+	if n, err := strconv.ParseInt(trimmed, 10, 64); (err == nil || errors.Is(err, strconv.ErrRange)) && n <= 0 {
+		return "", fmt.Errorf("%w: %s %s must be positive when numeric (got %q)", ErrInvalidArgument, endpoint, field, value)
+	}
+	return escaped, nil
 }
 
 // validateAllowed trims whitespace from value and matches the result case-insensitively against allowed.
