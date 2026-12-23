@@ -20,6 +20,9 @@ type Client struct {
 	backoffInitial   time.Duration
 	backoffMax       time.Duration
 	maxResponseBytes int64
+
+	// SEBI category endpoints
+	Categories *CategoriesService
 }
 
 // NewClient constructs a validated [*Client] with optional [Option] overrides.
@@ -72,6 +75,7 @@ func newClientFromConfig(cfg ClientConfig) *Client {
 		backoffMax:       cfg.BackoffMax,
 		maxResponseBytes: cfg.responseBytes(),
 	}
+	nc.Categories = &CategoriesService{client: nc}
 	return nc
 }
 
