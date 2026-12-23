@@ -29,6 +29,9 @@ type Client struct {
 
 	// Funds groups mutual fund search, detail and plan-listing endpoints.
 	Funds *FundsService
+
+	// NAV groups historical NAV endpoints for mutual fund schemes.
+	NAV *NAVService
 }
 
 // NewClient constructs a validated [*Client] with optional [Option] overrides.
@@ -84,6 +87,7 @@ func newClientFromConfig(cfg ClientConfig) *Client {
 	nc.Categories = &CategoriesService{client: nc}
 	nc.Dates = &DatesService{client: nc}
 	nc.Funds = &FundsService{client: nc}
+	nc.NAV = &NAVService{client: nc}
 	return nc
 }
 
