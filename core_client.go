@@ -23,6 +23,9 @@ type Client struct {
 
 	// SEBI category endpoints
 	Categories *CategoriesService
+
+	// latest NAV date and daily snapshot endpoints
+	Dates *DatesService
 }
 
 // NewClient constructs a validated [*Client] with optional [Option] overrides.
@@ -76,6 +79,7 @@ func newClientFromConfig(cfg ClientConfig) *Client {
 		maxResponseBytes: cfg.responseBytes(),
 	}
 	nc.Categories = &CategoriesService{client: nc}
+	nc.Dates = &DatesService{client: nc}
 	return nc
 }
 
